@@ -9,18 +9,68 @@ const mouse = new THREE.Vector2();
 
 const ponyNameElement = document.getElementById('pony-name');
 
-const poniesData = [
-    { name: "Glitter Sparkle", url: "/36e8e52b914e_Pony_Glitter_Sparkle.glb", model: null, mixer: null, originalScale: new THREE.Vector3(), originalPosition: new THREE.Vector3() },
-    { name: "Dazzle Party", url: "/59cd327e88c2_Dazzle_Party.glb", model: null, mixer: null, originalScale: new THREE.Vector3(), originalPosition: new THREE.Vector3() },
-    { name: "Cherry Top", url: "/6817c5b03ba5_Pony_Cherry_Top.glb", model: null, mixer: null, originalScale: new THREE.Vector3(), originalPosition: new THREE.Vector3() },
-    { name: "Glitter Sparkle Alt", url: "/91424b9ef85b_Pony_Glitter_Sparkle_Alt.glb", model: null, mixer: null, originalScale: new THREE.Vector3(), originalPosition: new THREE.Vector3() }
+// This array will be populated dynamically
+let poniesData = []; 
+
+// Simulate a list of available asset paths. In a real server environment,
+// this list might be fetched or provided by the server.
+const availableAssetPaths = [
+    "/36e8e52b914e_Pony_Glitter_Sparkle.glb",
+    "/59cd327e88c2_Dazzle_Party.glb",
+    "/6817c5b03ba5_Pony_Cherry_Top.glb",
+    "/91424b9ef85b_Pony_Glitter_Sparkle_Alt.glb",
+    "/05a79b038992_Pony_Jewelbli.glb",
+    "/3c136ecd8e0d_Pony_Newlon.glb"
+    // Add new pony GLB paths here to have them automatically included
 ];
+
 let selectablePonyObjects = [];
 let selectedPony = null;
 
 const SELECTED_SCALE_FACTOR = 1.2;
 const SELECTED_Z_OFFSET = 0.5; // Move towards camera
 
+// Function to parse pony name from filename
+function parsePonyNameFromPath(filePath) {
+    const filename = filePath.substring(filePath.lastIndexOf('/') + 1);
+    const nameWithoutExtension = filename.replace('.glb', '');
+    const parts = nameWithoutExtension.split('_');
+
+    if (parts.length > 2 && parts[1].toLowerCase() === 'pony') {
+        // Join parts from index 2 onwards
+        return parts.slice(2).join(' ');
+    }
+    // Fallback if parsing fails, though ideally filenames strictly follow the pattern
+    return nameWithoutExtension.replace(/_/g, ' '); 
+}
+
+// Function to discover and prepare pony data from asset paths
+function discoverPonyAssets() {
+    availableAssetPaths.forEach(path => {
+        const filename = path.substring(path.lastIndexOf('/') + 1);
+        // Check if it's a pony model based on the naming convention (e.g., includes "_Pony_")
+        if (filename.toLowerCase().includes("_pony_") && filename.toLowerCase().endsWith(".glb")) {
+            const name = parsePonyNameFromPath(path);
+            poniesData.push({
+                name: name,
+                url: path,
+                model: null,
+                mixer: null,
+                originalScale: new THREE.Vector3(),
+                originalPosition: new THREE.Vector3()
+            });
+        }
+    });
+
+    if (poniesData.length === 0) {
+        console.warn("No pony assets found or matched the naming convention.");
+        // Potentially display a message to the user or load default/placeholder content
+        ponyNameElement.textContent = "No ponies available.";
+    }
+}
+
+// Call asset discovery before initialization
+discoverPonyAssets();
 init();
 animate();
 
@@ -197,4 +247,3 @@ function animate() {
 
     renderer.render(scene, camera);
 }
-
