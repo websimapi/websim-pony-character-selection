@@ -19,7 +19,11 @@ const availableAssetPaths = [
     "/6817c5b03ba5_Pony_Cherry_Top.glb",
     "/91424b9ef85b_Pony_Glitter_Sparkle_Alt.glb",
     "/05a79b038992_Pony_Jewelbli.glb",
-    "/3c136ecd8e0d_Pony_Newlon.glb"
+    "/3c136ecd8e0d_Pony_Newlon.glb",
+    "/0d6fe421ac9e_Pony_Alicorn_Has_Horns_and_Wings (1).glb",
+    "/fdd08dbc5a59_Pony_Kitty_only_white_on_its_ski.glb",
+    "/15e2ec61460d_Pony_Alicorn_Has_Horns_and_Wings (1).glb",
+    "/ec13daf3fe9b_Pony_Alicorn_Has_Horns_and_Wings (1).glb"
 ];
 
 let selectablePonyObjects = [];
@@ -79,7 +83,7 @@ function init() {
     clock = new THREE.Clock();
 
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 0.7, 3.0); 
+    camera.position.set(0, -0.5, 3.5); 
 
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -87,7 +91,7 @@ function init() {
     document.body.appendChild(renderer.domElement);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.7, 0); 
+    controls.target.set(0, 0.8, 0); 
     controls.enableDamping = true;
     controls.minDistance = 1.5; 
     controls.maxDistance = 10; 
