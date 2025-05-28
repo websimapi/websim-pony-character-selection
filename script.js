@@ -79,7 +79,7 @@ function init() {
     clock = new THREE.Clock();
 
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 1.5, 7); 
+    camera.position.set(0, 0.5, 5); 
 
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -89,8 +89,8 @@ function init() {
     controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 0.8, 0); 
     controls.enableDamping = true;
-    controls.minDistance = 3;
-    controls.maxDistance = 15;
+    controls.minDistance = 2; 
+    controls.maxDistance = 10; 
     controls.enablePan = false; 
 
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
