@@ -14,7 +14,7 @@ let poniesData = [];
 
 const availableAssetPaths = [
     "/36e8e52b914e_Pony_Glitter_Sparkle.glb",
-    "/59cd327e88c2_Dazzle_Party.glb",
+    "/59cd327e88c2_Pony_Dazzle_Party.glb",
     "/6817c5b03ba5_Pony_Cherry_Top.glb",
     "/91424b9ef85b_Pony_Glitter_Sparkle_Alt.glb",
     "/05a79b038992_Pony_Jewelbli.glb",
