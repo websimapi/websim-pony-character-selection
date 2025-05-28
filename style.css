@@ -22,6 +22,7 @@ canvas {
     text-align: center;
     box-shadow: 0 4px 15px rgba(0,0,0,0.3);
     transition: opacity 0.3s ease-in-out;
+    z-index: 10;
 }
 
 #pony-name {
@@ -30,3 +31,43 @@ canvas {
     font-weight: bold;
 }
 
+#navigation-arrows {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 20px;
+    transform: translateY(-50%);
+    pointer-events: none; /* Allows clicks to pass through to canvas if not on buttons */
+    z-index: 5;
+}
+
+.arrow-button {
+    background-color: rgba(0, 0, 0, 0.5);
+    color: white;
+    border: none;
+    padding: 15px 20px;
+    font-size: 2em;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+    pointer-events: all; /* Ensure buttons are clickable */
+    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    width: 60px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.arrow-button:hover {
+    background-color: rgba(0, 0, 0, 0.8);
+}
+
+.arrow-button:disabled {
+    background-color: rgba(0, 0, 0, 0.2);
+    color: rgba(255, 255, 255, 0.5);
+    cursor: not-allowed;
+}
