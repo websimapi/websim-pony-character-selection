@@ -8,8 +8,7 @@ const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 
 const ponyNameElement = document.getElementById('pony-name');
-const prevPonyButton = document.getElementById('prev-pony');
-const nextPonyButton = document.getElementById('next-pony');
+let leftArrowEl, rightArrowEl;
 
 let poniesData = []; 
 
@@ -24,14 +23,15 @@ const availableAssetPaths = [
 
 let selectablePonyObjects = [];
 let selectedPony = null;
+let currentlyDisplayedModels = []; // Keep track of models currently in the scene
 
 const SELECTED_SCALE_FACTOR = 1.2;
-const SELECTED_Z_OFFSET = 0.8; // Move towards camera slightly more
+const SELECTED_Z_OFFSET = 0.5; 
 
 const VISIBLE_PONY_COUNT = 5;
-const PONY_SPACING = 2.0; // Spacing between ponies
-let currentPonyStartIndex = 0;
-let modelsLoadedCount = 0;
+let currentPonyStartIndex = 0; // Index in poniesData for the first displayed pony
+const PONY_SPACING = 2.5; // Adjusted spacing for potentially 5 ponies
+const MODEL_BASE_SCALE = 1.3;
 
 function parsePonyNameFromPath(filePath) {
     const filename = filePath.substring(filePath.lastIndexOf('/') + 1);
@@ -55,16 +55,13 @@ function discoverPonyAssets() {
                 model: null,
                 mixer: null,
                 originalScale: new THREE.Vector3(),
-                originalPosition: new THREE.Vector3(0, 0, 0) // Y and Z, X is dynamic
+                originalPosition: new THREE.Vector3() // Will store its current base position in carousel
             });
         }
     });
 
     if (poniesData.length === 0) {
-        console.warn("No pony assets found or matched the naming convention.");
         ponyNameElement.textContent = "No ponies available.";
-        prevPonyButton.style.display = 'none';
-        nextPonyButton.style.display = 'none';
     }
 }
 
@@ -75,11 +72,10 @@ animate();
 function init() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87CEEB); 
-
     clock = new THREE.Clock();
 
     camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 1.5, 9); // Adjusted for 5 ponies view
+    camera.position.set(0, 1.5, 9); // Slightly further back for 5 ponies
 
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -89,9 +85,9 @@ function init() {
     controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 0.8, 0); 
     controls.enableDamping = true;
-    controls.minDistance = 4;  // Adjusted minDistance
-    controls.maxDistance = 20; // Adjusted maxDistance
-    controls.enablePan = false; 
+    controls.minDistance = 3;
+    controls.maxDistance = 20; // Increased max distance
+    controls.enablePan = false;
 
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
     scene.add(ambientLight);
@@ -99,148 +95,133 @@ function init() {
     directionalLight.position.set(3, 5, 4);
     scene.add(directionalLight);
     
-    loadModels();
+    leftArrowEl = document.getElementById('arrow-left');
+    rightArrowEl = document.getElementById('arrow-right');
+
+    leftArrowEl.addEventListener('click', panLeft);
+    rightArrowEl.addEventListener('click', panRight);
+
+    loadAllModels();
 
     window.addEventListener('resize', onWindowResize);
     document.addEventListener('click', onClick);
-    prevPonyButton.addEventListener('click', panLeft);
-    nextPonyButton.addEventListener('click', panRight);
 }
 
-function loadModels() {
+function loadAllModels() {
     const loader = new GLTFLoader();
-    const modelBaseScale = 1.3;
-    modelsLoadedCount = 0;
-
-    if (poniesData.length === 0) { // Ensure this check for empty data early
-        updatePonyDisplay();
-        updateArrowStates();
+    
+    if (poniesData.length === 0) {
+        updateCarouselControls(); // Hide arrows if no ponies
         return;
     }
 
-    poniesData.forEach((pony) => {
-        loader.load(pony.url, (gltf) => {
-            const model = gltf.scene;
-            pony.model = model;
+    const loadPromises = poniesData.map(pony => {
+        return new Promise((resolve, reject) => {
+            loader.load(pony.url, (gltf) => {
+                const model = gltf.scene;
+                pony.model = model;
 
-            model.scale.set(modelBaseScale, modelBaseScale, modelBaseScale);
-            pony.originalScale.copy(model.scale);
-            // Y and Z are from originalPosition (defaults to 0,0,0), X will be set by updatePonyDisplay
-            // model.position.set(0, pony.originalPosition.y, pony.originalPosition.z); 
-            model.rotation.y = Math.PI; 
+                model.scale.set(MODEL_BASE_SCALE, MODEL_BASE_SCALE, MODEL_BASE_SCALE);
+                pony.originalScale.copy(model.scale); 
 
-            model.userData.ponyData = pony;
-            scene.add(model); // Add all models to scene, visibility handled by updatePonyDisplay
+                model.rotation.y = Math.PI; 
+                model.userData.ponyData = pony;
 
-            if (gltf.animations && gltf.animations.length) {
-                pony.mixer = new THREE.AnimationMixer(model);
-                const idleAnimation = gltf.animations.find(clip => clip.name.toLowerCase().includes('idle')) || gltf.animations[0];
-                if (idleAnimation) {
-                    pony.mixer.clipAction(idleAnimation).play();
+                if (gltf.animations && gltf.animations.length) {
+                    pony.mixer = new THREE.AnimationMixer(model);
+                    const idleAnimation = gltf.animations.find(clip => clip.name.toLowerCase().includes('idle')) || gltf.animations[0];
+                    if (idleAnimation) {
+                        pony.mixer.clipAction(idleAnimation).play();
+                    }
                 }
-            }
-            
-            modelsLoadedCount++;
-            if (modelsLoadedCount === poniesData.length) {
-                updatePonyDisplay();
-                updateArrowStates();
-            }
-        }, undefined, (error) => {
-            console.error(`Error loading ${pony.name}:`, error);
-            modelsLoadedCount++;
-            if (modelsLoadedCount === poniesData.length) {
-                updatePonyDisplay();
-                updateArrowStates();
-            }
+                resolve();
+            }, undefined, (error) => {
+                console.error(`Error loading ${pony.name}:`, error);
+                reject(error); // Pony will be skipped
+            });
         });
     });
+
+    Promise.all(loadPromises.map(p => p.catch(e => e))) // Continue even if some fail
+        .then(() => {
+            // Filter out ponies that failed to load model
+            poniesData = poniesData.filter(p => p.model);
+            console.log(`${poniesData.length} ponies successfully processed.`);
+            updateDisplayedPonies();
+            updateCarouselControls();
+        });
 }
 
-function updatePonyDisplay() {
-    // Deselect pony if it's panned out of view
-    if (selectedPony) {
-        const selectedPonyGlobalIndex = poniesData.indexOf(selectedPony);
-        // Check if selectedPony exists in poniesData before proceeding
-        if (selectedPonyGlobalIndex !== -1 && 
-            (selectedPonyGlobalIndex < currentPonyStartIndex || selectedPonyGlobalIndex >= currentPonyStartIndex + VISIBLE_PONY_COUNT)) {
-            
-            if (selectedPony.model) { // Ensure model exists
-                selectedPony.model.scale.copy(selectedPony.originalScale);
-                selectedPony.model.position.z = selectedPony.originalPosition.z;
-            }
-            selectedPony = null;
-            ponyNameElement.textContent = "Select a Pony";
-        }
-    }
+function updateDisplayedPonies() {
+    deselectCurrentPony(); 
 
-    selectablePonyObjects.length = 0; // Clear the array
+    // Remove previously displayed models from scene
+    currentlyDisplayedModels.forEach(model => scene.remove(model));
+    currentlyDisplayedModels = [];
+    selectablePonyObjects = [];
 
-    // Calculate how many ponies will actually be shown in this "page"
-    const numActuallyDisplayed = Math.min(VISIBLE_PONY_COUNT, poniesData.length - currentPonyStartIndex);
-
-    poniesData.forEach((pony, globalIndex) => {
-        if (!pony.model) return; // Skip if model failed to load or doesn't exist
-
-        const isVisible = globalIndex >= currentPonyStartIndex && globalIndex < currentPonyStartIndex + VISIBLE_PONY_COUNT;
-        pony.model.visible = isVisible;
-
-        if (isVisible) {
-            const displayIndex = globalIndex - currentPonyStartIndex;
-            // Center the group of currently visible ponies
-            const xPos = (displayIndex - (numActuallyDisplayed - 1) / 2) * PONY_SPACING;
-            
-            pony.model.position.set(xPos, pony.originalPosition.y, pony.originalPosition.z);
-            pony.model.scale.copy(pony.originalScale);
-
-            // If this pony is the (still) selected one, re-apply selection transformations
-            if (pony === selectedPony && selectedPony.model) { // ensure selectedPony.model exists
-                selectedPony.model.scale.multiplyScalar(SELECTED_SCALE_FACTOR);
-                selectedPony.model.position.z = selectedPony.originalPosition.z + SELECTED_Z_OFFSET;
-            }
-            
-            selectablePonyObjects.push(pony.model);
-        }
-    });
-}
-
-function updateArrowStates() {
     if (poniesData.length === 0) {
-        prevPonyButton.disabled = true;
-        nextPonyButton.disabled = true;
-        prevPonyButton.style.display = 'none'; // Hide if no ponies
-        nextPonyButton.style.display = 'none';
+        ponyNameElement.textContent = "No ponies available.";
+        updateCarouselControls();
         return;
     }
     
-    prevPonyButton.style.display = 'block';
-    nextPonyButton.style.display = 'block';
+    const numToDisplay = Math.min(VISIBLE_PONY_COUNT, poniesData.length);
 
-    prevPonyButton.disabled = currentPonyStartIndex === 0;
-    
-    const maxStartIndex = Math.max(0, poniesData.length - VISIBLE_PONY_COUNT);
-    nextPonyButton.disabled = currentPonyStartIndex >= maxStartIndex || poniesData.length <= VISIBLE_PONY_COUNT;
+    for (let i = 0; i < numToDisplay; i++) {
+        const actualPonyIndex = (currentPonyStartIndex + i) % poniesData.length;
+        const ponyData = poniesData[actualPonyIndex];
+
+        if (ponyData && ponyData.model) {
+            const model = ponyData.model;
+            
+            // Calculate position based on its display order (i)
+            const xPos = (i - (numToDisplay - 1) / 2) * PONY_SPACING;
+            model.position.set(xPos, 0, 0);
+            ponyData.originalPosition.copy(model.position); // Store this as its base carousel position
+
+            // Reset scale and Z position (in case it was selected)
+            model.scale.copy(ponyData.originalScale);
+            model.position.z = ponyData.originalPosition.z; // Should be 0 from the set above
+
+            scene.add(model);
+            selectablePonyObjects.push(model);
+            currentlyDisplayedModels.push(model);
+        }
+    }
+}
+
+function updateCarouselControls() {
+    if (!leftArrowEl || !rightArrowEl) return;
+
+    if (poniesData.length <= VISIBLE_PONY_COUNT) {
+        leftArrowEl.style.display = 'none';
+        rightArrowEl.style.display = 'none';
+    } else {
+        leftArrowEl.style.display = 'block';
+        rightArrowEl.style.display = 'block';
+        // For circular carousel, arrows are always enabled if there are more ponies than visible
+        // leftArrowEl.disabled = false;
+        // rightArrowEl.disabled = false;
+    }
 }
 
 function panLeft() {
-    if (currentPonyStartIndex > 0) {
-        currentPonyStartIndex--;
-        updatePonyDisplay();
-        updateArrowStates();
-    }
+    if (poniesData.length <= VISIBLE_PONY_COUNT) return;
+    currentPonyStartIndex = (currentPonyStartIndex - 1 + poniesData.length) % poniesData.length;
+    updateDisplayedPonies();
 }
 
 function panRight() {
-    const maxStartIndex = Math.max(0, poniesData.length - VISIBLE_PONY_COUNT);
-    if (currentPonyStartIndex < maxStartIndex) {
-        currentPonyStartIndex++;
-        updatePonyDisplay();
-        updateArrowStates();
-    }
+    if (poniesData.length <= VISIBLE_PONY_COUNT) return;
+    currentPonyStartIndex = (currentPonyStartIndex + 1) % poniesData.length;
+    updateDisplayedPonies();
 }
 
+
 function onClick(event) {
-    // Prevent raycasting if click is on UI elements like arrows
-    if (event.target.classList.contains('arrow-button')) {
+    // Prevent click processing if clicking on UI elements like arrows
+    if (event.target.classList.contains('carousel-arrow')) {
         return;
     }
 
@@ -268,27 +249,30 @@ function onClick(event) {
     }
 }
 
+function deselectCurrentPony() {
+    if (selectedPony && selectedPony.model) {
+        selectedPony.model.scale.copy(selectedPony.originalScale);
+        selectedPony.model.position.z = selectedPony.originalPosition.z; // Reset to its carousel slot Z
+    }
+    selectedPony = null;
+    ponyNameElement.textContent = "Select a Pony";
+}
+
 function selectPony(ponyToSelect) {
-    if (selectedPony === ponyToSelect) { 
+    if (selectedPony === ponyToSelect) {
         return;
     }
 
-    if (selectedPony && selectedPony.model) {
-        selectedPony.model.scale.copy(selectedPony.originalScale);
-        selectedPony.model.position.z = selectedPony.originalPosition.z;
-    }
+    deselectCurrentPony(); // Deselect previous one
 
     selectedPony = ponyToSelect;
     if (selectedPony && selectedPony.model) {
-        // Scale and Z offset are applied relative to its current carousel position
-        // updatePonyDisplay ensures base position/scale are correct before this
+        // originalPosition.z is its current depth in the carousel (should be 0)
+        // originalScale is its base scale
         selectedPony.model.scale.copy(selectedPony.originalScale).multiplyScalar(SELECTED_SCALE_FACTOR);
         selectedPony.model.position.z = selectedPony.originalPosition.z + SELECTED_Z_OFFSET;
         
         ponyNameElement.textContent = selectedPony.name;
-        // controls.target.set(selectedPony.model.position.x, selectedPony.originalPosition.y + 0.8, selectedPony.originalPosition.z); 
-    } else {
-        ponyNameElement.textContent = "Select a Pony";
     }
 }
 
@@ -296,7 +280,6 @@ function onWindowResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    // No need to call updatePonyDisplay here as positions are relative to world, not screen pixels
 }
 
 function animate() {
@@ -305,16 +288,17 @@ function animate() {
 
     controls.update(); 
 
-    poniesData.forEach(pony => {
-        if (pony.model && pony.model.visible) { // Only animate visible ponies
+    // Animate only ponies currently in the scene
+    currentlyDisplayedModels.forEach(model => {
+        const pony = model.userData.ponyData; // Get the pony data associated with this model
+        if (pony) { // Check if ponyData exists
             if (pony.mixer) {
                 pony.mixer.update(delta);
-            } else { // Gentle rotation for non-animated visible ponies
-                // This existing logic can be simplified or made consistent
+            } else { // If no animation, apply gentle rotation
                 if (pony !== selectedPony) {
-                     pony.model.rotation.y += 0.003;
-                } else {
-                     pony.model.rotation.y += 0.001; 
+                    model.rotation.y += 0.003;
+                } else { // Selected pony
+                    model.rotation.y += 0.001; 
                 }
             }
         }
